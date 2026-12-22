@@ -1,0 +1,155 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "metadata": [
+    {
+      "qa-11x": {
+        "standard": "QA-11X v3.24",
+        "version": "1.0.0",
+        "project": "hostgrid-lab",
+        "tier": "enterprise",
+        "owner": "Tecno Consultores"
+      }
+    }
+  ],
+  "unique-id": "hostgrid-lab-architecture",
+  "name": "hostgrid-lab Ground-Truth Verification Architecture",
+  "description": "Zero-footprint offline Ground-Truth laboratory exercising HostGrid (:ro) across 7 adversarial scenarios: bootstrap RBAC & OSHP headers, agent enrollment & HMAC WORM chain, multi-hop XFF & multi-worker fail-fast, WORM tamper trap & PG17 NOSUPERUSER contract, Ed25519 fail-closed + gzip-bomb + CGNAT/IMDS SSRF, absolute session TTL + Mode 1 MCP Tool-Poisoning, and socketless chaos-proxy + HA contracts.",
+  "nodes": [
+    {
+      "unique-id": "lab-orchestrator",
+      "node-type": "actor",
+      "name": "Host Bash Rule-Zero Orchestrator",
+      "description": "Serialized single-container host runner enforcing QA_MAX_CONCURRENT_CONTAINERS=1 and Dual-UX JSON output.",
+      "interfaces": [
+        {
+          "unique-id": "cli-runner"
+        }
+      ]
+    },
+    {
+      "unique-id": "ephemeral-verifier",
+      "node-type": "service",
+      "name": "Ephemeral Non-Root Python Verifier + Socketless Chaos",
+      "description": "Read-only non-root Python 3.15 container running harness/verify-lab.py against ../HostGrid:ro with zero docker.sock.",
+      "interfaces": [
+        {
+          "unique-id": "verifier-exec"
+        },
+        {
+          "unique-id": "upstream-ro-mount"
+        },
+        {
+          "unique-id": "sandbox-rw-mount"
+        }
+      ]
+    },
+    {
+      "unique-id": "upstream-hostgrid",
+      "node-type": "system",
+      "name": "Sibling HostGrid Repository (:ro)",
+      "description": "Immutable read-only mount of ../HostGrid with .env* masked via /dev/null.",
+      "interfaces": [
+        {
+          "unique-id": "posix-ro"
+        }
+      ]
+    },
+    {
+      "unique-id": "disposable-sandbox",
+      "node-type": "database",
+      "name": "Disposable /tmp/hostgrid-lab-sandbox",
+      "description": "Ephemeral SQLite/tarball/syslog fixtures and 0600 logs purged by clean-sandbox.sh.",
+      "interfaces": [
+        {
+          "unique-id": "posix-tmp"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "rel-orch-verifier",
+      "description": "Orchestrator spawns single pinned non-root container.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "lab-orchestrator",
+            "interfaces": [
+              "cli-runner"
+            ]
+          },
+          "destination": {
+            "node": "ephemeral-verifier",
+            "interfaces": [
+              "verifier-exec"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-verifier-upstream",
+      "description": "Verifier imports HostGrid server modules and verifies compose/entrypoint/web contracts strictly :ro.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "ephemeral-verifier",
+            "interfaces": [
+              "upstream-ro-mount"
+            ]
+          },
+          "destination": {
+            "node": "upstream-hostgrid",
+            "interfaces": [
+              "posix-ro"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-verifier-sandbox",
+      "description": "Verifier stores ephemeral databases, tarballs, and logs strictly under /tmp sandbox.",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "ephemeral-verifier",
+            "interfaces": [
+              "sandbox-rw-mount"
+            ]
+          },
+          "destination": {
+            "node": "disposable-sandbox",
+            "interfaces": [
+              "posix-tmp"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "controls": {
+    "rule-zero-isolation": {
+      "description": "Non-root, read-only rootfs, cap_drop ALL, 0 docker.sock, QA_MAX_CONCURRENT_CONTAINERS=1.",
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "hostgrid-lab:rule-zero-isolation"
+          }
+        }
+      ]
+    },
+    "zero-footprint-ro": {
+      "description": "Upstream repo mounted :ro with .env* permission guard and /dev/null masking.",
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "hostgrid-lab:zero-footprint-ro"
+          }
+        }
+      ]
+    }
+  }
+}

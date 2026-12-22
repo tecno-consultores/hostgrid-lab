@@ -1,0 +1,1 @@
+{"schema_version":"1.0.0","scenario":"06-degraded-session-ttl-and-mcp-poisoning","target":"HostGrid","expected_status":"PASS"}

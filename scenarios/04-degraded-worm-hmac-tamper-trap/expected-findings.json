@@ -1,0 +1,1 @@
+{"schema_version":"1.0.0","scenario":"04-degraded-worm-hmac-tamper-trap","target":"HostGrid","expected_status":"PASS"}

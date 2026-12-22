@@ -1,0 +1,1 @@
+{"schema_version":"1.0.0","scenario":"05-degraded-ed25519-gzipbomb-and-ssrf-trap","target":"HostGrid","expected_status":"PASS"}
