@@ -13,8 +13,9 @@ RUNTIME_KIND="python"
 UPSTREAM_DIR="${LAB_UPSTREAM_DIR:-${LAB_ROOT}/${TARGET_REL}}"
 SANDBOX_DIR="${SANDBOX_DIR:-/tmp/${LAB_NAME}-sandbox}"
 QA_NODE_IMAGE="${QA_NODE_IMAGE:-sinfallas/base-node-ionic:26@sha256:6f47c02a88b79e8123ee461b2098fedc553ab253df81e13f9bb9a21e5a6b2a77}"
-QA_PYTHON_IMAGE="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:74c174a5e7f7eaa76a37f76e299ef0262e072e2c892b15fd4b4273c6f7a6175d}"
+QA_PYTHON_IMAGE="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:f6a7cb6b8944065617848b8fe875580e75e0296c318fff4a0465b89f1390610c}"
 QA_MAX_CONCURRENT_CONTAINERS="${QA_MAX_CONCURRENT_CONTAINERS:-1}"
+export LC_ALL=C
 
 QUIET_MODE=0
 JSON_MODE=0
@@ -74,8 +75,16 @@ emit_error_json() {
 }
 
 assert_rule_zero() {
+  if [ "${DOCKER_UID}" = "0" ] && [ ! -f /.dockerenv ]; then
+    echo "ERROR: Rule Zero forbids running as host UID 0." >&2
+    return 2
+  fi
   if [ "${QA_MAX_CONCURRENT_CONTAINERS}" != "1" ]; then
     echo "ERROR: Rule Zero requires QA_MAX_CONCURRENT_CONTAINERS=1 (got '${QA_MAX_CONCURRENT_CONTAINERS}')." >&2
+    return 2
+  fi
+  if ! [[ "${TAIL_LINES}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: --tail must be a positive integer (got '${TAIL_LINES}')." >&2
     return 2
   fi
   local img="${QA_NODE_IMAGE}"
@@ -114,22 +123,50 @@ resolve_sandbox() {
   fi
 }
 
+scenarios_fingerprint() {
+  (
+    cd -P "${LAB_ROOT}/scenarios"
+    find . -type f | LC_ALL=C sort | xargs sha256sum
+  ) | sha256sum | awk '{print $1}'
+}
+
+with_lab_lock() {
+  local lock_file="/tmp/${LAB_NAME}-rule-zero-${DOCKER_UID}.lock"
+  if command -v flock >/dev/null 2>&1; then
+    (
+      flock -x 9
+      "$@"
+    ) 9>"${lock_file}"
+  else
+    "$@"
+  fi
+}
+
 run_verifier() {
   assert_rule_zero || return $?
   resolve_sandbox || return $?
+  umask 077
   mkdir -p "${SANDBOX_ABS}"
+  chmod 0700 "${SANDBOX_ABS}"
+  local before_sha after_sha
+  before_sha="$(scenarios_fingerprint)"
   local -a env_masks=()
   local envf
   for envf in "${UPSTREAM_ABS}"/.env*; do
-    [ -e "${envf}" ] || continue
+    [ -e "${envf}" ] || [ -L "${envf}" ] || continue
     case "$(basename "${envf}")" in
       *.example|*.sample|*.template) continue ;;
     esac
+    if [ -L "${envf}" ] || [ -d "${envf}" ]; then
+      echo "ERROR [SEC-01]: Refusing symlink or directory secret path '${envf}'." >&2
+      return 1
+    fi
     env_masks+=(-v "/dev/null:/upstream/$(basename "${envf}"):ro")
   done
 
+  local rc=0
   if [ "${RUNTIME_KIND}" = "node" ]; then
-    docker run --rm --restart=no --init --network none \
+    with_lab_lock docker run --rm --restart=no --init --network none \
       --read-only \
       --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
       --cpus="${QA_CPU_LIMIT:-2.0}" \
@@ -148,29 +185,29 @@ run_verifier() {
       -v "${UPSTREAM_ABS}:/upstream:ro" \
       -v "${LAB_ROOT}:/lab:ro" \
       -v "${SANDBOX_ABS}:/sandbox:rw" \
-      "${env_masks[@]}" \
+      ${env_masks[@]+"${env_masks[@]}"} \
       -w /lab \
       "${QA_NODE_IMAGE}" \
-      node /lab/harness/verify-lab.mjs "$@"
+      node /lab/harness/verify-lab.mjs "$@" || rc=$?
   else
     local venv_cache_dir="${XDG_CACHE_HOME:-${HOME}/.cache}/hostgrid-lab-venv"
     local lock_hash
     lock_hash="$(sha256sum "${UPSTREAM_ABS}/server/uv.lock" | awk '{print $1}')"
-    if [ ! -x "${venv_cache_dir}/bin/python" ] || [ "$(cat "${venv_cache_dir}/.lock_hash" 2>/dev/null || true)" != "${lock_hash}" ]; then
+    if [ ! -x "${venv_cache_dir}/env/bin/python" ] || [ "$(cat "${venv_cache_dir}/.lock_hash" 2>/dev/null || true)" != "${lock_hash}" ]; then
       mkdir -p "${venv_cache_dir}"
       chmod 0700 "${venv_cache_dir}"
-      docker run --rm --restart=no --init --cap-drop=ALL --security-opt=no-new-privileges:true \
+      with_lab_lock docker run --rm --restart=no --init --cap-drop=ALL --security-opt=no-new-privileges:true \
         --cpus="${QA_CPU_LIMIT:-2.0}" --memory="${QA_MEM_LIMIT:-2g}" --pids-limit="${QA_PIDS_LIMIT:-256}" \
         --tmpfs /tmp:rw,nosuid,nodev,size=512m \
         -u "${DOCKER_UID}:${DOCKER_GID}" \
-        -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PROJECT_ENVIRONMENT=/opt/hg-venv -e UV_LINK_MODE=copy \
+        -e HOME=/tmp -e UV_CACHE_DIR=/tmp/uv-cache -e UV_PROJECT_ENVIRONMENT=/venv-cache/env -e UV_LINK_MODE=copy \
         -v "${UPSTREAM_ABS}/server:/src:ro" \
-        -v "${venv_cache_dir}:/opt/hg-venv:rw" \
+        -v "${venv_cache_dir}:/venv-cache:rw" \
         "${QA_PYTHON_IMAGE}" bash -euo pipefail -c \
-        'mkdir -p /tmp/srv && cp /src/pyproject.toml /src/uv.lock /tmp/srv/ && cp -r /src/app /tmp/srv/ && cd /tmp/srv && uv sync --frozen --no-dev --no-install-project -q' >/dev/null
+        'rm -rf /venv-cache/env && mkdir -p /tmp/srv && cp /src/pyproject.toml /src/uv.lock /tmp/srv/ && cp -r /src/app /tmp/srv/ && cd /tmp/srv && uv sync --frozen --no-dev --no-install-project -q' >/dev/null
       printf '%s\n' "${lock_hash}" > "${venv_cache_dir}/.lock_hash"
     fi
-    docker run --rm --restart=no --init --network none \
+    with_lab_lock docker run --rm --restart=no --init --network none \
       --read-only \
       --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
       --cpus="${QA_CPU_LIMIT:-2.0}" \
@@ -190,12 +227,18 @@ run_verifier() {
       -v "${UPSTREAM_ABS}:/upstream:ro" \
       -v "${LAB_ROOT}:/lab:ro" \
       -v "${SANDBOX_ABS}:/sandbox:rw" \
-      -v "${venv_cache_dir}:/opt/hg-venv:ro" \
-      "${env_masks[@]}" \
+      -v "${venv_cache_dir}:/venv-cache:ro" \
+      ${env_masks[@]+"${env_masks[@]}"} \
       -w /lab \
       "${QA_PYTHON_IMAGE}" \
-      /opt/hg-venv/bin/python /lab/harness/verify-lab.py "$@"
+      /venv-cache/env/bin/python /lab/harness/verify-lab.py "$@" || rc=$?
   fi
+  after_sha="$(scenarios_fingerprint)"
+  if [ "${before_sha}" != "${after_sha}" ]; then
+    echo "ERROR: Zero-Footprint violation — scenarios/ checksum changed during run." >&2
+    return 1
+  fi
+  return "${rc}"
 }
 
 # Parse global options before or after command
@@ -217,6 +260,11 @@ done
 CMD="${POSITIONAL[0]:-help}"
 CMD_ARGS=("${POSITIONAL[@]:1}")
 
+if ! [[ "${TAIL_LINES}" =~ ^[1-9][0-9]*$ ]]; then
+  [ "${JSON_MODE}" -eq 1 ] && emit_error_json 2 "${CMD}" "Invalid --tail value: ${TAIL_LINES}" || echo "ERROR: --tail must be a positive integer (got '${TAIL_LINES}')." >&2
+  exit 2
+fi
+
 dispatch() {
   case "${CMD}" in
     help|-h|--help)
@@ -227,7 +275,7 @@ dispatch() {
       "${SCRIPT_DIR}/spawn-sandbox.sh" --dest "${SANDBOX_ABS}" "${CMD_ARGS[@]+"${CMD_ARGS[@]}"}"
       ;;
     scenario)
-      [ "${#CMD_ARGS[@]}" -eq 1 ] || { echo "ERROR: scenario requires exactly 1 scenario name" >&2; return 2; }
+      [ "${#CMD_ARGS[@]}" -eq 1 ] && [ -n "${CMD_ARGS[0]}" ] || { echo "ERROR: scenario requires exactly 1 non-empty scenario name" >&2; return 2; }
       assert_rule_zero || return $?
       resolve_sandbox || return $?
       "${SCRIPT_DIR}/spawn-sandbox.sh" --dest "${SANDBOX_ABS}" --scenario "${CMD_ARGS[0]}" || return $?
@@ -268,6 +316,11 @@ fi
 
 TEMP_LOG_DIR=""
 if [ -n "${CUSTOM_LOG_DIR}" ]; then
+  if [[ "${CUSTOM_LOG_DIR}" != /* ]] || [[ "${CUSTOM_LOG_DIR}" == *".."* ]] || [ -L "${CUSTOM_LOG_DIR}" ] || [ "${CUSTOM_LOG_DIR}" = "/" ] || [ "${CUSTOM_LOG_DIR}" = "/tmp" ] || [ "${CUSTOM_LOG_DIR}" = "${HOME:-}" ] || [ "${CUSTOM_LOG_DIR}" = "${LAB_ROOT}" ] || [[ "${CUSTOM_LOG_DIR}" == "${LAB_ROOT}/"* ]] || [ "${CUSTOM_LOG_DIR}" = "${UPSTREAM_ABS}" ] || [[ "${CUSTOM_LOG_DIR}" == "${UPSTREAM_ABS}/"* ]]; then
+    [ "${JSON_MODE}" -eq 1 ] && emit_error_json 2 "${CMD}" "Refusing unsafe --log-dir: ${CUSTOM_LOG_DIR}" || echo "ERROR: Refusing unsafe --log-dir: ${CUSTOM_LOG_DIR}" >&2
+    exit 2
+  fi
+  umask 077
   mkdir -p "${CUSTOM_LOG_DIR}"
   chmod 0700 "${CUSTOM_LOG_DIR}"
   LOG_DIR="${CUSTOM_LOG_DIR}"

@@ -3,8 +3,8 @@
   "metadata": [
     {
       "qa-11x": {
-        "standard": "QA-11X v3.24",
-        "version": "1.0.0",
+        "standard": "QA-11X v3.30",
+        "version": "1.1.0",
         "project": "hostgrid-lab",
         "tier": "enterprise",
         "owner": "Tecno Consultores"
@@ -13,13 +13,13 @@
   ],
   "unique-id": "hostgrid-lab-architecture",
   "name": "hostgrid-lab Ground-Truth Verification Architecture",
-  "description": "Zero-footprint offline Ground-Truth laboratory exercising HostGrid (:ro) across 7 adversarial scenarios: bootstrap RBAC & OSHP headers, agent enrollment & HMAC WORM chain, multi-hop XFF & multi-worker fail-fast, WORM tamper trap & PG17 NOSUPERUSER contract, Ed25519 fail-closed + gzip-bomb + CGNAT/IMDS SSRF, absolute session TTL + Mode 1 MCP Tool-Poisoning, and socketless chaos-proxy + HA contracts.",
+  "description": "Zero-footprint offline Ground-Truth laboratory exercising HostGrid v0.3.3+ (:ro) across 7 adversarial scenarios: bootstrap RBAC & OSHP headers, agent enrollment & HMAC WORM chain, multi-hop XFF & multi-worker fail-fast, WORM tamper trap & PG17 NOSUPERUSER contract, Ed25519 fail-closed + gzip-bomb + CGNAT/IMDS SSRF, absolute session TTL + Mode 1 MCP Tool-Poisoning + Launchpad-only packaging invariant, and socketless chaos-proxy + HA contracts.",
   "nodes": [
     {
       "unique-id": "lab-orchestrator",
       "node-type": "actor",
       "name": "Host Bash Rule-Zero Orchestrator",
-      "description": "Serialized single-container host runner enforcing QA_MAX_CONCURRENT_CONTAINERS=1 and Dual-UX JSON output.",
+      "description": "Serialized single-container host runner enforcing UID!=0, flock lock, QA_MAX_CONCURRENT_CONTAINERS=1, SEC-01 .env* checks, Zero-Footprint SHA-256, and Dual-UX JSON output (<=2KB PASS / <=8KB FAIL).",
       "interfaces": [
         {
           "unique-id": "cli-runner"
@@ -30,7 +30,7 @@
       "unique-id": "ephemeral-verifier",
       "node-type": "service",
       "name": "Ephemeral Non-Root Python Verifier + Socketless Chaos",
-      "description": "Read-only non-root Python 3.15 container running harness/verify-lab.py against ../HostGrid:ro with zero docker.sock.",
+      "description": "Read-only non-root Python 3.15 container running harness/verify-lab.py against ../HostGrid:ro with zero docker.sock and --network none.",
       "interfaces": [
         {
           "unique-id": "verifier-exec"
@@ -89,7 +89,7 @@
     },
     {
       "unique-id": "rel-verifier-upstream",
-      "description": "Verifier imports HostGrid server modules and verifies compose/entrypoint/web contracts strictly :ro.",
+      "description": "Verifier imports HostGrid server modules and verifies compose/entrypoint/web/packaging contracts strictly :ro.",
       "relationship-type": {
         "connects": {
           "source": {
@@ -130,7 +130,15 @@
   ],
   "controls": {
     "rule-zero-isolation": {
-      "description": "Non-root, read-only rootfs, cap_drop ALL, 0 docker.sock, QA_MAX_CONCURRENT_CONTAINERS=1.",
+      "enabled": true,
+      "description": "Non-root UID!=0, read-only rootfs, cap_drop ALL, 0 docker.sock, flock serialization, QA_MAX_CONCURRENT_CONTAINERS=1, --network none.",
+      "nodes": [
+        "lab-orchestrator",
+        "ephemeral-verifier"
+      ],
+      "relationships": [
+        "rel-orch-verifier"
+      ],
       "requirements": [
         {
           "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
@@ -141,12 +149,39 @@
       ]
     },
     "zero-footprint-ro": {
-      "description": "Upstream repo mounted :ro with .env* permission guard and /dev/null masking.",
+      "enabled": true,
+      "description": "Upstream repo mounted :ro with SEC-01 .env* permission guard, /dev/null masking, and pre/post scenarios/ SHA-256 verification.",
+      "nodes": [
+        "ephemeral-verifier",
+        "upstream-hostgrid"
+      ],
+      "relationships": [
+        "rel-verifier-upstream"
+      ],
       "requirements": [
         {
           "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
           "config": {
             "control-id": "hostgrid-lab:zero-footprint-ro"
+          }
+        }
+      ]
+    },
+    "dual-ux-bounded-json": {
+      "enabled": true,
+      "description": "ANSI-free minified JSON envelopes bounded <=2KB PASS / <=8KB FAIL with 0600 logs and path-guarded disposable sandbox.",
+      "nodes": [
+        "lab-orchestrator",
+        "disposable-sandbox"
+      ],
+      "relationships": [
+        "rel-verifier-sandbox"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "hostgrid-lab:dual-ux-bounded-json"
           }
         }
       ]

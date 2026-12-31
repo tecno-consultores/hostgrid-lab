@@ -1,5 +1,6 @@
 # hostgrid-lab
-> QA-11X v3.24 Ground-Truth Laboratory for HostGrid (Zero-Footprint, Rule Zero, 7 Scenarios).
+> QA-11X v3.30 Enterprise Ground-Truth Laboratory for HostGrid v0.3.3+ (Zero-Footprint, Rule Zero, 7 Scenarios, BATS self-tests, Dual-UX JSON <=2KB PASS / <=8KB FAIL).
 
 - Entry: `./harness/run-lab.sh --json all && ./harness/run-lab.sh clean`
-- Architecture: `architecture/hostgrid-lab.calm.json`
+- QA: `make qa-all` (`qa-lint`, `qa-bats`, `all`)
+- Architecture: `architecture/hostgrid-lab.calm.json` (`4` nodes / `3` relationships / `3` controls)

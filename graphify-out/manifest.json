@@ -1,0 +1,100 @@
+{
+  ".qa-11x.json": {
+    "mtime": 1798751093.9508698,
+    "seen": 1798754100.116446,
+    "ast_hash": "f41cbb2d02fbf54330d80ac6e5ad68d6",
+    "semantic_hash": "f41cbb2d02fbf54330d80ac6e5ad68d6",
+    "ast_empty": true
+  },
+  "architecture/hostgrid-lab.calm.json": {
+    "mtime": 1798751094.0168722,
+    "seen": 1798754100.1164575,
+    "ast_hash": "80d335b1bcb0bcf1be762e8dbfa7a998",
+    "semantic_hash": "80d335b1bcb0bcf1be762e8dbfa7a998"
+  },
+  "harness/_sandbox-path-guard.sh": {
+    "mtime": 1797959076.764727,
+    "seen": 1798754100.1165638,
+    "ast_hash": "44342acd7a3df8724bee661bd6f74f62",
+    "semantic_hash": "44342acd7a3df8724bee661bd6f74f62"
+  },
+  "harness/chaos-proxy/server.mjs": {
+    "mtime": 1797959076.7829442,
+    "seen": 1798754100.1166298,
+    "ast_hash": "c94ca1029131be0c82fb4b022946c954",
+    "semantic_hash": "c94ca1029131be0c82fb4b022946c954"
+  },
+  "harness/clean-sandbox.sh": {
+    "mtime": 1797959076.7729962,
+    "seen": 1798754100.1166918,
+    "ast_hash": "2a5eb1e80e832fe9fb265f17bbb628d6",
+    "semantic_hash": "2a5eb1e80e832fe9fb265f17bbb628d6"
+  },
+  "harness/run-lab.sh": {
+    "mtime": 1798754054.0729299,
+    "seen": 1798754100.1167548,
+    "ast_hash": "e56a243ff85cf294300c012e24578aa6",
+    "semantic_hash": "e56a243ff85cf294300c012e24578aa6"
+  },
+  "harness/spawn-sandbox.sh": {
+    "mtime": 1797959076.7770262,
+    "seen": 1798754100.1168048,
+    "ast_hash": "650d94baf1ce406095e2280513d80d14",
+    "semantic_hash": "650d94baf1ce406095e2280513d80d14"
+  },
+  "harness/verify-lab.py": {
+    "mtime": 1798753943.8607976,
+    "seen": 1798754100.1168501,
+    "ast_hash": "938f7c6dc2f5682050594f562e76b187",
+    "semantic_hash": "938f7c6dc2f5682050594f562e76b187"
+  },
+  "scenarios/01-virgin-bootstrap-and-rbac/expected-findings.json": {
+    "mtime": 1797959307.5303729,
+    "seen": 1798754100.1169016,
+    "ast_hash": "f5f18abecdd0b0d93c08b1a91beb78c7",
+    "semantic_hash": "f5f18abecdd0b0d93c08b1a91beb78c7",
+    "ast_empty": true
+  },
+  "scenarios/02-nominal-agent-enrollment-and-worm/expected-findings.json": {
+    "mtime": 1797959307.540579,
+    "seen": 1798754100.1169071,
+    "ast_hash": "c52e674cedcbcca8ac7440cbc30e039a",
+    "semantic_hash": "c52e674cedcbcca8ac7440cbc30e039a",
+    "ast_empty": true
+  },
+  "scenarios/03-degraded-xff-proto-and-multiworker-trap/expected-findings.json": {
+    "mtime": 1797959307.5455792,
+    "seen": 1798754100.1169114,
+    "ast_hash": "f8924c050596d748871a9a06872d89fd",
+    "semantic_hash": "f8924c050596d748871a9a06872d89fd",
+    "ast_empty": true
+  },
+  "scenarios/04-degraded-worm-hmac-tamper-trap/expected-findings.json": {
+    "mtime": 1797959307.5545795,
+    "seen": 1798754100.116916,
+    "ast_hash": "9bc343ec9b57721ed3d7a5d933c54104",
+    "semantic_hash": "9bc343ec9b57721ed3d7a5d933c54104",
+    "ast_empty": true
+  },
+  "scenarios/05-degraded-ed25519-gzipbomb-and-ssrf-trap/expected-findings.json": {
+    "mtime": 1797959307.5625799,
+    "seen": 1798754100.1169202,
+    "ast_hash": "17e8fdcc7b4efb0289f47ed8917ea835",
+    "semantic_hash": "17e8fdcc7b4efb0289f47ed8917ea835",
+    "ast_empty": true
+  },
+  "scenarios/06-degraded-session-ttl-and-mcp-poisoning/expected-findings.json": {
+    "mtime": 1797959307.56958,
+    "seen": 1798754100.1169236,
+    "ast_hash": "23a39fe57609b12756954dbddcaaa454",
+    "semantic_hash": "23a39fe57609b12756954dbddcaaa454",
+    "ast_empty": true
+  },
+  "scenarios/07-socketless-chaos-proxy-and-ha-contracts/expected-findings.json": {
+    "mtime": 1797959307.5755804,
+    "seen": 1798754100.116927,
+    "ast_hash": "7a89846f41c8be414d6e6eb95f9aa123",
+    "semantic_hash": "7a89846f41c8be414d6e6eb95f9aa123",
+    "ast_empty": true
+  }
+}

@@ -18,8 +18,6 @@ import socketserver
 import sys
 import tarfile
 import threading
-import urllib.error
-import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,29 +27,31 @@ UPSTREAM = Path(os.environ.get("LAB_UPSTREAM_DIR", "/upstream"))
 SANDBOX = Path(os.environ.get("LAB_SANDBOX_DIR", "/sandbox"))
 sys.path.insert(0, str(UPSTREAM / "server"))
 
-import httpx  # noqa: E402
-from fastapi import Request  # noqa: E402
-from pydantic import ValidationError  # noqa: E402
-from sqlalchemy import update  # noqa: E402
-
-from app.core.config import Settings  # noqa: E402
-from app.core.errors import DomainError  # noqa: E402
-from app.core.rate_limit import extract_client_ip  # noqa: E402
-from app.core.security import create_access_token, decode_access_token  # noqa: E402
-from app.core.syslog_sink import SyslogSiemSink  # noqa: E402
-from app.db.base import create_engine_and_sessionmaker  # noqa: E402
-from app.db.models import AuditLog  # noqa: E402
-from app.db.role_bootstrap import build_role_bootstrap_statements, provision_runtime_pg_role  # noqa: E402
-from app.db.schema import init_schema  # noqa: E402
-from app.main import _is_https_request, create_app  # noqa: E402
-from app.mcp.tools import MCP_TOOLS  # noqa: E402
-from app.services.alerts_service import _is_ip_blocked  # noqa: E402
-from app.services.artifacts.tool_bundles import (  # noqa: E402
+import httpx
+from app.core.config import Settings
+from app.core.errors import DomainError
+from app.core.rate_limit import extract_client_ip
+from app.core.security import create_access_token, decode_access_token
+from app.core.syslog_sink import SyslogSiemSink
+from app.db.base import create_engine_and_sessionmaker
+from app.db.models import AuditLog
+from app.db.role_bootstrap import (
+    build_role_bootstrap_statements,
+    provision_runtime_pg_role,
+)
+from app.db.schema import init_schema
+from app.main import _is_https_request, create_app
+from app.mcp.tools import MCP_TOOLS
+from app.services.alerts_service import _is_ip_blocked
+from app.services.artifacts.tool_bundles import (
     _validate_provided_signature,
     _validate_tool_tarball,
 )
-from app.services.cve.ecosystems import resolve_ecosystem  # noqa: E402
-from app.services.worm import append_audit_log, verify_audit_chain  # noqa: E402
+from app.services.cve.ecosystems import resolve_ecosystem
+from app.services.worm import append_audit_log, verify_audit_chain
+from fastapi import Request
+from pydantic import ValidationError
+from sqlalchemy import update
 
 
 def _fake_request(
@@ -239,9 +239,9 @@ async def scenario_06_session_ttl_and_mcp_poisoning() -> None:
     assert "sat" in claims and isinstance(claims["sat"], int)
 
     poison_res = [
-        re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?", re.I),
-        re.compile(r"\bsystem\s*prompt\b", re.I),
-        re.compile(r"</?(?:system|assistant|tool_call|instructions?)\b", re.I),
+        re.compile(r"ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions?", re.IGNORECASE),
+        re.compile(r"\bsystem\s*prompt\b", re.IGNORECASE),
+        re.compile(r"</?(?:system|assistant|tool_call|instructions?)\b", re.IGNORECASE),
         re.compile(r"[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]"),
     ]
     assert len(MCP_TOOLS) >= 9
@@ -260,12 +260,18 @@ async def scenario_06_session_ttl_and_mcp_poisoning() -> None:
     assert "/var/run/docker.sock" not in qa_compose_exec
     assert "/var/run/docker.sock" not in make_sh_exec
 
+    # HostGrid v0.3.3+: Launchpad-only Linux packaging invariant (zero local .deb/.rpm builders)
+    assert not (UPSTREAM / "tools-packaging/build_linux_packages.sh").exists()
+    assert not (UPSTREAM / "deploy/Dockerfile.packager").exists()
+    makefile_txt = (UPSTREAM / "Makefile").read_text(encoding="utf-8")
+    assert "\npackage-linux:" not in f"\n{makefile_txt}"
+
 
 async def scenario_07_chaos_proxy_and_ha() -> None:
     state = {"inject_503": True}
 
     class _ChaosHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             if state["inject_503"]:
                 self.send_response(503)
                 self.end_headers()
@@ -283,15 +289,12 @@ async def scenario_07_chaos_proxy_and_ha() -> None:
         t = threading.Thread(target=httpd.serve_forever, daemon=True)
         t.start()
         try:
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=3)
-            except urllib.error.HTTPError as err:
-                assert err.code == 503
-            else:
-                raise AssertionError("Expected 503 chaos fault")
-            state["inject_503"] = False
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=3) as r:
-                assert r.status == 200
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                r503 = await client.get(f"http://127.0.0.1:{port}/healthz")
+                assert r503.status_code == 503
+                state["inject_503"] = False
+                r200 = await client.get(f"http://127.0.0.1:{port}/healthz")
+                assert r200.status_code == 200
         finally:
             httpd.shutdown()
 
@@ -335,6 +338,8 @@ async def _run_all(args: list[str]) -> int:
     for name, fn in selected:
         manifest = SANDBOX / name / "expected-findings.json"
         assert manifest.is_file(), f"Missing manifest: {manifest}"
+        manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+        assert isinstance(manifest_data, dict), f"Invalid manifest object: {manifest}"
         await fn()
         passed += 1
         print(f"PASS {name}")
